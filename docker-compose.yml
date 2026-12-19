@@ -1,0 +1,52 @@
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: candy_pg
+    environment:
+      POSTGRES_USER: candy
+      POSTGRES_PASSWORD: candy
+      POSTGRES_DB: candy_db
+    ports:
+      - "5435:5432"
+    volumes:
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - pgdata:/var/lib/postgresql/data
+
+  minio:
+    image: pgsty/silo:latest
+    container_name: candy_minio
+    networks:
+      default:
+        aliases:
+          - minio       
+          - candy-minio  
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    command: server /data --console-address ":9001"
+    volumes:
+      - miniodata:/data
+  
+  metabase:
+    image: metabase/metabase:v0.64.1
+    container_name: candy_metabase
+    ports:
+      - "3000:3000"
+    environment:
+      MB_DB_TYPE: postgres
+      MB_DB_DBNAME: metabaseappdb
+      MB_DB_PORT: 5432
+      MB_DB_USER: candy
+      MB_DB_PASS: candy
+      MB_DB_HOST: candy_pg
+    depends_on:
+      - postgres
+    networks:
+      - default
+
+volumes:
+  pgdata:
+  miniodata:
