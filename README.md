@@ -38,18 +38,23 @@ Pipeline ETL end-to-end dari 5 file CSV US Candy Distributor ke Star Schema di P
 
 ## Cara Menjalankan
 
-1. Nyalakan infrastruktur inti:
+1. Salin `.env.example` menjadi `.env`, lalu isi semua nilai `change-me`:
+   ```bash
+   cp .env.example .env
+   ```
+
+2. Nyalakan infrastruktur inti:
    docker compose up -d
 
-2. Nyalakan Airflow:
+3. Nyalakan Airflow:
    docker compose -f docker-compose.airflow.yml up -d
 
 Tunggu 1-2 menit sampai candy_airflow_init selesai, lalu webserver dan scheduler Up.
 
-3. Buka Airflow UI di http://localhost:8080
-   Login: admin / admin
+4. Buka Airflow UI di http://127.0.0.1:8080
+   Login menggunakan `AIRFLOW_ADMIN_USERNAME` dan `AIRFLOW_ADMIN_PASSWORD` dari `.env`.
 
-4. Trigger DAG candy_distributor_pipeline.
+5. Trigger DAG candy_distributor_pipeline.
 
 5. Jalankan pipeline dari Windows (opsional):
    python -m src.pipeline

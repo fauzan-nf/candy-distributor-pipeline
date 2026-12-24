@@ -6,8 +6,9 @@ from pyspark.sql.functions import (
     year, month, dayofmonth, date_format
 )
 from sqlalchemy import create_engine, text
+from sqlalchemy.engine import URL
 from dotenv import load_dotenv
-from src.utils import get_spark_hostname
+from src.utils import get_spark_hostname, require_env
 
 load_dotenv()
 
@@ -33,21 +34,25 @@ def run_load():
     )
 
     spark._jsc.hadoopConfiguration().set(
-        "fs.s3a.endpoint", os.getenv('MINIO_ENDPOINT', 'http://localhost:9000')
+        "fs.s3a.endpoint", require_env('MINIO_ENDPOINT')
     )
     spark._jsc.hadoopConfiguration().set(
-        "fs.s3a.access.key", os.getenv('MINIO_ACCESS_KEY', 'minioadmin')
+        "fs.s3a.access.key", require_env('MINIO_ACCESS_KEY')
     )
     spark._jsc.hadoopConfiguration().set(
-        "fs.s3a.secret.key", os.getenv('MINIO_SECRET_KEY', 'minioadmin')
+        "fs.s3a.secret.key", require_env('MINIO_SECRET_KEY')
     )
     spark._jsc.hadoopConfiguration().set("fs.s3a.path.style.access", "true")
 
     # --- ENGINE DIBUAT DI ATAS ---
-    engine = create_engine(
-        f"postgresql://{os.getenv('POSTGRES_USER')}:{os.getenv('POSTGRES_PASSWORD')}"
-        f"@{os.getenv('POSTGRES_HOST')}:{os.getenv('POSTGRES_PORT')}/{os.getenv('POSTGRES_DB')}"
-    )
+    engine = create_engine(URL.create(
+        "postgresql",
+        username=require_env("POSTGRES_USER"),
+        password=require_env("POSTGRES_PASSWORD"),
+        host=require_env("POSTGRES_HOST"),
+        port=int(require_env("POSTGRES_PORT")),
+        database=require_env("POSTGRES_DB"),
+    ))
 
     # --- DROP VIEW YANG BERGANTUNG PADA TABEL (agar replace aman) ---
     with engine.connect() as conn:
@@ -130,6 +135,8 @@ def run_load():
     )
 
     # --- FACT SALES ---
+    order_date_dim = dim_date.alias("order_date_dim")
+    ship_date_dim = dim_date.alias("ship_date_dim")
     fact_sales = sales.join(
         dim_product, sales["Product ID"] == dim_product["product_id"], "left"
     ).join(
@@ -137,6 +144,14 @@ def run_load():
         (sales["City"] == dim_location["loc_city"]) &
         (sales["State/Province"] == dim_location["loc_state"]) &
         (sales["Postal Code"] == dim_location["loc_postal_code"]),
+        "left"
+    ).join(
+        order_date_dim,
+        sales["Order Date"] == order_date_dim["date"],
+        "left"
+    ).join(
+        ship_date_dim,
+        sales["Ship Date"] == ship_date_dim["date"],
         "left"
     ).select(
         sales["Row ID"].alias("row_id"),
@@ -155,7 +170,9 @@ def run_load():
         sales["Gross Profit"].alias("gross_profit"),
         sales["Cost"].alias("cost"),
         dim_product["product_id"].alias("fk_product"),
-        dim_location["location_id"].alias("fk_location")
+        dim_location["location_id"].alias("fk_location"),
+        order_date_dim["date_id"].alias("fk_order_date"),
+        ship_date_dim["date_id"].alias("fk_ship_date")
     )
 
     # --- SIMPAN KE GOLD (MinIO) ---
@@ -171,6 +188,23 @@ def run_load():
     dim_location.toPandas().to_sql("dim_location", engine, if_exists="replace", index=False)
     dim_date.toPandas().to_sql("dim_date", engine, if_exists="replace", index=False)
     fact_sales.toPandas().to_sql("fact_sales", engine, if_exists="replace", index=False)
+
+    # --- LINK DATE DIMENSION KE FACT TABLE ---
+    with engine.begin() as conn:
+        conn.execute(text("""
+            ALTER TABLE dim_date
+            ADD PRIMARY KEY (date_id)
+        """))
+        conn.execute(text("""
+            ALTER TABLE fact_sales
+            ADD CONSTRAINT fk_fact_sales_order_date
+            FOREIGN KEY (fk_order_date) REFERENCES dim_date(date_id)
+        """))
+        conn.execute(text("""
+            ALTER TABLE fact_sales
+            ADD CONSTRAINT fk_fact_sales_ship_date
+            FOREIGN KEY (fk_ship_date) REFERENCES dim_date(date_id)
+        """))
 
     # --- BUAT ULANG VIEW (MART) ---
     with engine.connect() as conn:

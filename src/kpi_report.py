@@ -1,17 +1,23 @@
 import os
 import pandas as pd
 from sqlalchemy import create_engine
+from sqlalchemy.engine import URL
 from dotenv import load_dotenv
+from src.utils import require_env
 
 load_dotenv()
 
 def run_kpi_report():
     print("=== KPI REPORT: CANDY DISTRIBUTOR ===")
 
-    engine = create_engine(
-        f"postgresql://{os.getenv('POSTGRES_USER')}:{os.getenv('POSTGRES_PASSWORD')}"
-        f"@{os.getenv('POSTGRES_HOST')}:{os.getenv('POSTGRES_PORT')}/{os.getenv('POSTGRES_DB')}"
-    )
+    engine = create_engine(URL.create(
+        "postgresql",
+        username=require_env("POSTGRES_USER"),
+        password=require_env("POSTGRES_PASSWORD"),
+        host=require_env("POSTGRES_HOST"),
+        port=int(require_env("POSTGRES_PORT")),
+        database=require_env("POSTGRES_DB"),
+    ))
 
     # 1. KPI utama
     df = pd.read_sql("SELECT * FROM fact_sales", engine)

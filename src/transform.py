@@ -3,7 +3,7 @@ import sys
 from pyspark.sql import SparkSession
 from pyspark.sql.functions import col, to_date, trim
 from dotenv import load_dotenv
-from src.utils import get_spark_hostname
+from src.utils import get_spark_hostname, require_env
 
 load_dotenv()
 
@@ -30,13 +30,13 @@ def run_transform():
     )
 
     spark._jsc.hadoopConfiguration().set(
-        "fs.s3a.endpoint", os.getenv('MINIO_ENDPOINT', 'http://localhost:9000')
+        "fs.s3a.endpoint", require_env('MINIO_ENDPOINT')
     )
     spark._jsc.hadoopConfiguration().set(
-        "fs.s3a.access.key", os.getenv('MINIO_ACCESS_KEY', 'minioadmin')
+        "fs.s3a.access.key", require_env('MINIO_ACCESS_KEY')
     )
     spark._jsc.hadoopConfiguration().set(
-        "fs.s3a.secret.key", os.getenv('MINIO_SECRET_KEY', 'minioadmin')
+        "fs.s3a.secret.key", require_env('MINIO_SECRET_KEY')
     )
     spark._jsc.hadoopConfiguration().set("fs.s3a.path.style.access", "true")
 
@@ -48,8 +48,8 @@ def run_transform():
     )
 
     # Konversi tanggal
-    sales = sales.withColumn("Order Date", to_date(col("Order Date"), "M/d/yyyy")) \
-                 .withColumn("Ship Date", to_date(col("Ship Date"), "M/d/yyyy"))
+    sales = sales.withColumn("Order Date", to_date(col("Order Date"), "yyyy-MM-dd")) \
+                 .withColumn("Ship Date", to_date(col("Ship Date"), "yyyy-MM-dd"))
 
     # Bersihkan string
     sales = sales.withColumn("Division", trim(col("Division"))) \

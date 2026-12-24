@@ -10,7 +10,14 @@ def run_checks():
     raw = pd.read_csv("data/source/Candy_Sales.csv")
     raw_count = len(raw)
 
-    valid = raw[(raw["Units"] > 0) & (raw["Sales"] >= 0)]
+    order_dates = pd.to_datetime(raw["Order Date"], format="%Y-%m-%d", errors="coerce")
+    valid = raw[
+        (raw["Units"] > 0)
+        & (raw["Sales"] >= 0)
+        & raw["Product ID"].notna()
+        & order_dates.notna()
+        & raw["Division"].isin(["Chocolate", "Sugar", "Other"])
+    ]
     valid_count = len(valid)
     rejected_count = raw_count - valid_count
 
